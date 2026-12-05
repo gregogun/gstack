@@ -343,3 +343,53 @@ test("an overlay with no index, an unknown section, or a trigger with no arrow i
   assert.ok(details.some((d) => /^warn .*`## Gotchas` section/.test(d)));
   assert.ok(details.some((d) => /^warn .*has a line with no `→`/.test(d)));
 });
+
+test("an overlay name can't take a bundled name from the other section, or repeat", (t) => {
+  const root = makeLocalMarketplaceInstall(t);
+  write(root, {
+    "project/.gstack/INDEX.md": "## Principles\n\n- **Housekeeping.** Tidy.\n- **Twice.** Once.\n\n## Playbooks\n\n- **Prove It Works.** Run it.\n- **Twice.** Again. File: `principles/twice.md`.\n",
+    "project/.gstack/principles/housekeeping.md": "# H\n",
+    "project/.gstack/principles/twice.md": "# T\n",
+    "project/.gstack/playbooks/prove-it-works.md": "### P\n",
+  });
+  const errors = doctor(root).of("project overlay").filter((row) => row.severity === "error").map((row) => row.detail);
+  assert.ok(errors.some((d) => /project principle \*\*Housekeeping\*\* has the name of gstack's \*\*Housekeeping\*\*/.test(d)));
+  assert.ok(errors.some((d) => /project playbook \*\*Prove It Works\*\* has the name of gstack's/.test(d)));
+  assert.ok(errors.some((d) => /names \*\*Twice\*\* twice/.test(d)));
+});
+
+test("an overlay File outside .gstack is an error", (t) => {
+  const root = makeLocalMarketplaceInstall(t);
+  write(root, {
+    "project/README.md": "# Readme\n",
+    "project/.gstack/INDEX.md": "## Playbooks\n\n- **Escape.** Always. File: `../README.md`.\n",
+  });
+  const [row] = doctor(root).of("project overlay");
+  assert.equal(row.severity, "error");
+  assert.match(row.detail, /outside \.gstack\//);
+});
+
+test("the overlay parser skips fenced examples and reads wrapped entry lines", (t) => {
+  const root = makeLocalMarketplaceInstall(t);
+  write(root, {
+    "project/.gstack/INDEX.md":
+      "## Principles\n\n```markdown\n## Playbooks\n\n- **Housekeeping.** An example.\n```\n\n- **Wrapped.** A long line that\n  carries on. File: `principles/w.md`.\n  tightens **Prove It Works**.\n",
+    "project/.gstack/principles/w.md": "# W\n",
+  });
+  assert.deepEqual(doctor(root).of("project overlay").map((row) => row.severity), ["ok"]);
+});
+
+test("the overlay parser reads names from gstack's real go-mode index", (t) => {
+  const root = makeLocalMarketplaceInstall(t);
+  write(root, {
+    "repo/dist/fx/skills/go-mode/SKILL.md": fs.readFileSync(path.join(REPO, "skills/go-mode/SKILL.md"), "utf8"),
+    "project/.gstack/INDEX.md": "## Principles\n\n- **Laziness Protocol.** Mine.\n- **Local.** Tightens **Guard the Context Window**.\n\n## Playbooks\n\n- **Authoring or modifying a skill.** Mine.\n",
+    "project/.gstack/principles/laziness-protocol.md": "# L\n",
+    "project/.gstack/principles/local.md": "# L\n",
+    "project/.gstack/playbooks/authoring-or-modifying-a-skill.md": "### A\n",
+  });
+  const rows = doctor(root).of("project overlay");
+  assert.deepEqual(rows.map((row) => row.severity), ["error", "error"]);
+  assert.match(rows[0].detail, /gstack's \*\*Laziness Protocol\*\*/);
+  assert.match(rows[1].detail, /gstack's \*\*Authoring or modifying a skill\*\*/);
+});

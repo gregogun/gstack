@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -281,55 +282,91 @@ function modelConfigRows() {
   return rows.length ? rows : ok(`${show(config)} uses only known roles, models and efforts.`);
 }
 
-const kebab = (name) => name.toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-");
+const kebab = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").trim().replace(/\s+/g, "-");
 
 function parseIndex(text) {
   const sections = new Map();
   let current = null;
+  let fenced = false;
+  let last = null;
   for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      fenced = !fenced;
+      last = null;
+      continue;
+    }
+    if (fenced) continue;
     const heading = line.match(/^## +(.+?)\s*$/);
-    if (heading) sections.set((current = heading[1]), []);
-    else if (current && /^- /.test(line)) sections.get(current).push(line);
+    const bullet = line.match(/^(?:[-*]|\d+\.) +(.*)$/);
+    if (heading) {
+      sections.set((current = heading[1]), []);
+      last = null;
+    } else if (current && bullet) {
+      sections.get(current).push((last = `- ${bullet[1]}`));
+    } else if (current && last && /^\s+\S/.test(line)) {
+      const lines = sections.get(current);
+      lines[lines.length - 1] = last = `${last} ${line.trim()}`;
+    } else last = null;
   }
   const entries = (section) =>
     (sections.get(section) ?? []).map((line) => ({
       line,
       name: line.match(/^- +\*\*([^*]+?)\.?\*\*/)?.[1] ?? null,
       file: line.match(/File: *`([^`]+)`/)?.[1] ?? null,
-      tightens: [...line.matchAll(/Tightens +\*\*([^*]+?)\.?\*\*/g)].map((m) => m[1]),
+      tightens: [...line.matchAll(/tightens +\*\*([^*]+?)\.?\*\*/gi)].map((m) => m[1]),
+      saysTightens: /\btightens\b/i.test(line),
     }));
   return { sections, entries };
 }
 
+function repoRoot() {
+  try {
+    return real(execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim());
+  } catch {
+    return cwd;
+  }
+}
+
 function overlayRows() {
-  const dir = path.join(cwd, OVERLAY);
+  const dir = path.join(repoRoot(), OVERLAY);
   if (!fs.existsSync(dir)) return [{ severity: "n/a", detail: `This project has no ${OVERLAY}/ folder.`, fix: "" }];
+  if (!fs.statSync(dir).isDirectory()) return [{ severity: "warn", detail: `${OVERLAY} is a file, not a folder, so go-mode reads none of it.`, fix: `Replace it with a ${OVERLAY}/ folder holding INDEX.md.` }];
   const indexFile = path.join(dir, "INDEX.md");
   if (!fs.existsSync(indexFile)) return [{ severity: "warn", detail: `${OVERLAY}/ has no INDEX.md, so go-mode reads none of it.`, fix: `Add ${OVERLAY}/INDEX.md with a line for each principle, playbook and trigger.` }];
 
   const bundled = parseIndex(fs.readFileSync(path.join(pluginRoot, "skills/go-mode/SKILL.md"), "utf8")).entries;
   const bundledNames = (section) => new Map(bundled(section).filter((e) => e.name).map((e) => [kebab(e.name), e.name]));
   const bundledPrinciples = bundledNames("Principles");
-  const bundledPlaybooks = bundledNames("Playbooks");
+  const bundledAll = new Map([...bundledNames("Playbooks"), ...bundledPrinciples]);
   const { sections, entries } = parseIndex(fs.readFileSync(indexFile, "utf8"));
   const rows = [];
   const add = (severity, detail, fix) => rows.push({ severity, detail, fix });
   const routed = new Set();
+  const seen = new Map();
 
   for (const name of sections.keys()) {
     if (!OVERLAY_SECTIONS.includes(name)) add("warn", `${OVERLAY}/INDEX.md has a \`## ${name}\` section, which go-mode does not read.`, `Move its entries under ${code(OVERLAY_SECTIONS.map((s) => `## ${s}`))}.`);
   }
 
-  for (const [section, folder, clashes] of [["Principles", "principles", bundledPrinciples], ["Playbooks", "playbooks", bundledPlaybooks]]) {
+  for (const [section, folder] of [["Principles", "principles"], ["Playbooks", "playbooks"]]) {
+    const kind = section.toLowerCase().slice(0, -1);
     for (const entry of entries(section)) {
       if (!entry.name) {
         add("warn", `${OVERLAY}/INDEX.md \`## ${section}\` has a line go-mode can't name: ${entry.line.trim()}`, "Start the line with `- **<Name>.**`.");
         continue;
       }
-      const file = entry.file ?? `${folder}/${kebab(entry.name)}.md`;
-      routed.add(path.normalize(file));
-      if (!fs.existsSync(path.join(dir, file))) add("error", `The ${section.toLowerCase().slice(0, -1)} **${entry.name}** points at ${OVERLAY}/${file}, which does not exist.`, `Create ${OVERLAY}/${file}, or give the entry a \`File:\` that exists.`);
-      if (clashes.has(kebab(entry.name))) add("error", `The project ${section.toLowerCase().slice(0, -1)} **${entry.name}** has the name of gstack's **${clashes.get(kebab(entry.name))}**. An overlay can't replace a bundled one.`, `Rename it. To make gstack's stricter, write \`Tightens **${clashes.get(kebab(entry.name))}**.\` on a principle or trigger.`);
+      const key = kebab(entry.name);
+      if (seen.has(key)) add("error", `${OVERLAY}/INDEX.md names **${entry.name}** twice, under \`## ${seen.get(key)}\` and \`## ${section}\`.`, "Rename or merge one of them.");
+      else seen.set(key, section);
+      if (bundledAll.has(key)) add("error", `The project ${kind} **${entry.name}** has the name of gstack's **${bundledAll.get(key)}**. An overlay can't replace a bundled one.`, `Rename it. To make a gstack principle stricter, write \`Tightens **<principle>**.\` on a principle or trigger.`);
+      const file = path.normalize(entry.file ?? `${folder}/${key}.md`);
+      const full = path.resolve(dir, file);
+      if (path.relative(dir, full).startsWith("..") || path.isAbsolute(path.relative(dir, full))) {
+        add("error", `The ${kind} **${entry.name}** points at ${entry.file}, which is outside ${OVERLAY}/. go-mode trusts only files inside it.`, `Move the file into ${OVERLAY}/ and point \`File:\` at it there.`);
+        continue;
+      }
+      routed.add(file.toLowerCase());
+      if (!fs.existsSync(full)) add("error", `The ${kind} **${entry.name}** points at ${OVERLAY}/${file}, which does not exist.`, `Create ${OVERLAY}/${file}, or give the entry a \`File:\` that exists.`);
     }
   }
 
@@ -338,6 +375,7 @@ function overlayRows() {
       for (const target of entry.tightens) {
         if (!bundledPrinciples.has(kebab(target))) add("error", `${OVERLAY}/INDEX.md says \`Tightens **${target}**\`, but gstack has no principle by that name.`, "Use a name from go-mode's Principles index.");
       }
+      if (entry.saysTightens && !entry.tightens.length) add("warn", `${OVERLAY}/INDEX.md mentions tightening without a bold principle name: ${entry.line.trim()}`, "Write it as `Tightens **<gstack principle>**.`");
     }
   }
 
@@ -349,11 +387,11 @@ function overlayRows() {
     const full = path.join(dir, folder);
     if (!fs.existsSync(full)) continue;
     for (const name of fs.readdirSync(full).filter((f) => f.endsWith(".md")).sort()) {
-      if (!routed.has(path.join(folder, name))) add("warn", `${OVERLAY}/${folder}/${name} has no entry in INDEX.md, so go-mode never reads it.`, `Add an entry under \`## ${folder[0].toUpperCase()}${folder.slice(1)}\`, or delete the file.`);
+      if (!routed.has(path.join(folder, name).toLowerCase())) add("warn", `${OVERLAY}/${folder}/${name} has no entry in INDEX.md, so go-mode never reads it.`, `Add an entry under \`## ${folder[0].toUpperCase()}${folder.slice(1)}\`, or delete the file.`);
     }
   }
 
-  return rows.length ? rows : ok(`${OVERLAY}/INDEX.md routes every overlay file, each entry's file exists, and no name replaces a bundled one.`);
+  return rows.length ? rows : ok(`${OVERLAY}/INDEX.md routes every overlay file, each entry's file exists inside it, and no name repeats or replaces a bundled one.`);
 }
 
 const CHECKS = [

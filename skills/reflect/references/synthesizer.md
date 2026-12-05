@@ -43,7 +43,7 @@ Output exactly the format below. No preamble, no narration. One sentence per cel
 | <failure mode in a skill the parent used> | <change to that skill's body> | <skill path + section> |
 | <skill existed but didn't trigger> | <tune the skill's description so it fires next time> | <tune description: <skill path>> |
 | <new pattern, no existing skill is a real home> | <draft a new skill via {{skill_authoring}}> | <new skill via {{skill_authoring}}: <kebab-name>> |
-| <domain lesson for this project only> | <the principle, playbook step, or trigger to add> | <overlay principle \| playbook \| trigger: .gstack/<path>> |
+| <domain lesson for this project only> | <the principle, playbook step, or trigger to add> | <overlay principle: .gstack/principles/<name>.md \| overlay playbook: .gstack/playbooks/<name>.md \| overlay trigger: .gstack/INDEX.md> |
 
 One row per finding. The user approves row by row.
 

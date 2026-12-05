@@ -29,7 +29,7 @@ Run the checks, explain what they found, and fix what the user approves. The scr
    - **Stale build.** Offer to run the rebuild command from the row in the folder it names. After it succeeds, tell the user to {{reload_plugins}}.
    - **Install scope.** Report it. Reinstalling is the user's call.
    - **Model config.** Offer [`/setup-gstack`](../setup-gstack/SKILL.md), which rewrites the file.
-   - **Project overlay.** Offer the edit the row's fix names, in `.gstack/` only: create the missing file, add the INDEX.md entry, or rename the entry. Never resolve a name clash by editing gstack's files. The project owns its overlay, so leave it when the user says the overlay is someone else's.
+   - **Project overlay.** Offer the edit the row's fix names, in `.gstack/` only and in a worktree of the project, never its primary checkout: create the missing file, add the INDEX.md entry, or rename the entry. Never resolve a name clash by editing gstack's files. The project owns its overlay, so leave it when the user says the overlay is someone else's.
 
    Done when every row has been fixed, left or reported.
 4. **Recheck.** If step 3 changed anything, run step 1 again and show the new table. Done when every row the user chose to fix reads `ok`.

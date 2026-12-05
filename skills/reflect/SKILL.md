@@ -54,7 +54,7 @@ Follow each approved row's Routing exactly. Write every skill edit with the **wr
 - Substantive existing-skill edit (a new section, a new pattern table, more than ~10 lines): hand to the {{skill_authoring}} skill and run its draft / test / iterate loop.
 - `tune description: <skill path>` (the skill exists but didn't trigger when it should have): hand to {{skill_authoring}} and run its description-optimization loop.
 - `new skill via {{skill_authoring}}: <kebab-name>`: hand creation to {{skill_authoring}}. Do not invent the shape ad hoc.
-- `overlay principle | playbook | trigger: .gstack/<path>`: edit the project repo, in a worktree like any other change. Write the file and its `INDEX.md` entry together, in the format go-mode's **Project overlay** section gives, then run {{doctor_command}} and fix its overlay rows.
+- `overlay principle`, `overlay playbook` or `overlay trigger`: edit the project repo, in a worktree like any other change. Write a principle or playbook file and its `INDEX.md` entry together. A trigger is only an `INDEX.md` line. Use the format go-mode's **Project overlay** section gives, then run {{doctor_command}} and fix its overlay rows.
 
 If your environment ships a SKILL.md validator, run it on every touched skill before declaring done.
 
