@@ -10,6 +10,8 @@ const BUILD_INPUTS = "build-inputs.json";
 const MIN_EDIT_LENGTH = 5;
 const MIN_STEM = 5;
 const MIN_STEM_SHARE = 2 / 3;
+const OVERLAY = ".gstack";
+const OVERLAY_SECTIONS = ["Principles", "Playbooks", "Triggers"];
 
 const USAGE = "usage: doctor.mjs --plugin-root <dir> [--user-skills <dir>] [--project-skills <dir>] [--plugin-records <file>] [--marketplace-records <file>] [--settings <file>]... [--models-config <file>]";
 
@@ -279,6 +281,81 @@ function modelConfigRows() {
   return rows.length ? rows : ok(`${show(config)} uses only known roles, models and efforts.`);
 }
 
+const kebab = (name) => name.toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-");
+
+function parseIndex(text) {
+  const sections = new Map();
+  let current = null;
+  for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
+    const heading = line.match(/^## +(.+?)\s*$/);
+    if (heading) sections.set((current = heading[1]), []);
+    else if (current && /^- /.test(line)) sections.get(current).push(line);
+  }
+  const entries = (section) =>
+    (sections.get(section) ?? []).map((line) => ({
+      line,
+      name: line.match(/^- +\*\*([^*]+?)\.?\*\*/)?.[1] ?? null,
+      file: line.match(/File: *`([^`]+)`/)?.[1] ?? null,
+      tightens: [...line.matchAll(/Tightens +\*\*([^*]+?)\.?\*\*/g)].map((m) => m[1]),
+    }));
+  return { sections, entries };
+}
+
+function overlayRows() {
+  const dir = path.join(cwd, OVERLAY);
+  if (!fs.existsSync(dir)) return [{ severity: "n/a", detail: `This project has no ${OVERLAY}/ folder.`, fix: "" }];
+  const indexFile = path.join(dir, "INDEX.md");
+  if (!fs.existsSync(indexFile)) return [{ severity: "warn", detail: `${OVERLAY}/ has no INDEX.md, so go-mode reads none of it.`, fix: `Add ${OVERLAY}/INDEX.md with a line for each principle, playbook and trigger.` }];
+
+  const bundled = parseIndex(fs.readFileSync(path.join(pluginRoot, "skills/go-mode/SKILL.md"), "utf8")).entries;
+  const bundledNames = (section) => new Map(bundled(section).filter((e) => e.name).map((e) => [kebab(e.name), e.name]));
+  const bundledPrinciples = bundledNames("Principles");
+  const bundledPlaybooks = bundledNames("Playbooks");
+  const { sections, entries } = parseIndex(fs.readFileSync(indexFile, "utf8"));
+  const rows = [];
+  const add = (severity, detail, fix) => rows.push({ severity, detail, fix });
+  const routed = new Set();
+
+  for (const name of sections.keys()) {
+    if (!OVERLAY_SECTIONS.includes(name)) add("warn", `${OVERLAY}/INDEX.md has a \`## ${name}\` section, which go-mode does not read.`, `Move its entries under ${code(OVERLAY_SECTIONS.map((s) => `## ${s}`))}.`);
+  }
+
+  for (const [section, folder, clashes] of [["Principles", "principles", bundledPrinciples], ["Playbooks", "playbooks", bundledPlaybooks]]) {
+    for (const entry of entries(section)) {
+      if (!entry.name) {
+        add("warn", `${OVERLAY}/INDEX.md \`## ${section}\` has a line go-mode can't name: ${entry.line.trim()}`, "Start the line with `- **<Name>.**`.");
+        continue;
+      }
+      const file = entry.file ?? `${folder}/${kebab(entry.name)}.md`;
+      routed.add(path.normalize(file));
+      if (!fs.existsSync(path.join(dir, file))) add("error", `The ${section.toLowerCase().slice(0, -1)} **${entry.name}** points at ${OVERLAY}/${file}, which does not exist.`, `Create ${OVERLAY}/${file}, or give the entry a \`File:\` that exists.`);
+      if (clashes.has(kebab(entry.name))) add("error", `The project ${section.toLowerCase().slice(0, -1)} **${entry.name}** has the name of gstack's **${clashes.get(kebab(entry.name))}**. An overlay can't replace a bundled one.`, `Rename it. To make gstack's stricter, write \`Tightens **${clashes.get(kebab(entry.name))}**.\` on a principle or trigger.`);
+    }
+  }
+
+  for (const section of OVERLAY_SECTIONS) {
+    for (const entry of entries(section)) {
+      for (const target of entry.tightens) {
+        if (!bundledPrinciples.has(kebab(target))) add("error", `${OVERLAY}/INDEX.md says \`Tightens **${target}**\`, but gstack has no principle by that name.`, "Use a name from go-mode's Principles index.");
+      }
+    }
+  }
+
+  for (const entry of entries("Triggers")) {
+    if (!entry.line.includes("→")) add("warn", `${OVERLAY}/INDEX.md \`## Triggers\` has a line with no \`→\`: ${entry.line.trim()}`, "Write it as `- <situation> → <action>`.");
+  }
+
+  for (const folder of ["principles", "playbooks"]) {
+    const full = path.join(dir, folder);
+    if (!fs.existsSync(full)) continue;
+    for (const name of fs.readdirSync(full).filter((f) => f.endsWith(".md")).sort()) {
+      if (!routed.has(path.join(folder, name))) add("warn", `${OVERLAY}/${folder}/${name} has no entry in INDEX.md, so go-mode never reads it.`, `Add an entry under \`## ${folder[0].toUpperCase()}${folder.slice(1)}\`, or delete the file.`);
+    }
+  }
+
+  return rows.length ? rows : ok(`${OVERLAY}/INDEX.md routes every overlay file, each entry's file exists, and no name replaces a bundled one.`);
+}
+
 const CHECKS = [
   ["clash", clashRows],
   ["project copy", projectCopyRows],
@@ -286,6 +363,7 @@ const CHECKS = [
   ["install scope", installScopeRows],
   ["stale build", staleBuildRows],
   ["model config", modelConfigRows],
+  ["project overlay", overlayRows],
 ];
 
 let stopped = false;

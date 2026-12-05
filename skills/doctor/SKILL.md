@@ -1,6 +1,6 @@
 ---
 name: doctor
-description: "Check the gstack install for problems: other skills that take a gstack skill's name, lookalike skills that can run on their own, a stale build, the install scope, and the model config. Offers a fix for each problem and asks before every change. Use for {{doctor_command}}, or when a gstack command runs the wrong skill."
+description: "Check the gstack install for problems: other skills that take a gstack skill's name, lookalike skills that can run on their own, a stale build, the install scope, the model config, and the project's `.gstack/` overlay. Offers a fix for each problem and asks before every change. Use for {{doctor_command}}, or when a gstack command runs the wrong skill."
 disable-model-invocation: true
 ---
 
@@ -29,6 +29,7 @@ Run the checks, explain what they found, and fix what the user approves. The scr
    - **Stale build.** Offer to run the rebuild command from the row in the folder it names. After it succeeds, tell the user to {{reload_plugins}}.
    - **Install scope.** Report it. Reinstalling is the user's call.
    - **Model config.** Offer [`/setup-gstack`](../setup-gstack/SKILL.md), which rewrites the file.
+   - **Project overlay.** Offer the edit the row's fix names, in `.gstack/` only: create the missing file, add the INDEX.md entry, or rename the entry. Never resolve a name clash by editing gstack's files. The project owns its overlay, so leave it when the user says the overlay is someone else's.
 
    Done when every row has been fixed, left or reported.
 4. **Recheck.** If step 3 changed anything, run step 1 again and show the new table. Done when every row the user chose to fix reads `ok`.

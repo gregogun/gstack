@@ -36,6 +36,7 @@ function makeLocalMarketplaceInstall(t) {
     "repo/skills/teach/SKILL.md": skill("teach"),
     "repo/skills/grilling/SKILL.md": skill("grilling"),
     "repo/skills/why/SKILL.md": skill("why"),
+    "repo/skills/go-mode/SKILL.md": `${skill("go-mode")}\n## Principles\n\n**Core**\n\n- **Prove It Works.** After a task.\n- **Sequence Work into Verifiable Units** (**principle-sequence-verifiable-units**). Multi-step work.\n\n## Playbooks\n\n- **Bug fix.** A defect.\n- **Housekeeping.** Cleanup. File: \`playbooks/worktree-cleanup.md\`.\n`,
     "repo/skills/go-mode/references/model-roles.md":
       "## Roles\n\n| Role | Entries | Can drop | Used by | Description |\n|---|---|---|---|---|\n| `bug-fix` | one | yes | x | y |\n",
     "repo/harnesses/fx/harness.json": {
@@ -95,7 +96,7 @@ test("a healthy install reports every check ok", (t) => {
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(
     r.rows.map((row) => [row.check, row.severity]),
-    [["clash", "ok"], ["project copy", "ok"], ["lookalike", "ok"], ["install scope", "ok"], ["stale build", "ok"], ["model config", "ok"]],
+    [["clash", "ok"], ["project copy", "ok"], ["lookalike", "ok"], ["install scope", "ok"], ["stale build", "ok"], ["model config", "ok"], ["project overlay", "n/a"]],
   );
 });
 
@@ -262,7 +263,7 @@ test("a malformed settings file stops only the checks that read it, and exits 2"
   assert.equal(r.status, 2);
   assert.match(r.of("clash")[0].detail, /^The check stopped: .*settings\.json is not valid JSON/);
   assert.equal(r.of("model config")[0].severity, "ok");
-  assert.equal(r.rows.length, 6);
+  assert.equal(r.rows.length, 7);
 });
 
 test("an unknown option prints the usage and exits 2", () => {
@@ -282,4 +283,63 @@ test("no skill sends users to the bare /doctor, which is the harness's own comma
     });
   }
   assert.deepEqual(bare, []);
+});
+
+test("a project overlay whose entries all resolve is ok", (t) => {
+  const root = makeLocalMarketplaceInstall(t);
+  write(root, {
+    "project/.gstack/INDEX.md":
+      "# Overlay\n\n## Principles\n\n- **Regenerate Map Files.** Editing a map. Tightens **Prove It Works**.\n\n## Playbooks\n\n- **New Interior.** Building an interior. File: `playbooks/interior.md`.\n\n## Triggers\n\n- Changing an interior → drive it in the editor and screenshot it.\n",
+    "project/.gstack/principles/regenerate-map-files.md": "# Regenerate Map Files\n",
+    "project/.gstack/playbooks/interior.md": "### New Interior\n",
+  });
+  const r = doctor(root);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.of("project overlay").map((row) => row.severity), ["ok"]);
+});
+
+test("an overlay entry with no file is an error, and a file with no entry is a warning", (t) => {
+  const root = makeLocalMarketplaceInstall(t);
+  write(root, {
+    "project/.gstack/INDEX.md": "## Principles\n\n- **Missing One.** Sometimes.\n",
+    "project/.gstack/playbooks/orphan.md": "### Orphan\n",
+  });
+  const r = doctor(root);
+  assert.equal(r.status, 1);
+  const rows = r.of("project overlay");
+  assert.ok(rows.some((row) => row.severity === "error" && /points at \.gstack\/principles\/missing-one\.md, which does not exist/.test(row.detail)));
+  assert.ok(rows.some((row) => row.severity === "warn" && /playbooks\/orphan\.md has no entry in INDEX\.md/.test(row.detail)));
+});
+
+test("an overlay can't take a bundled name, even one that sets its own file", (t) => {
+  const root = makeLocalMarketplaceInstall(t);
+  write(root, {
+    "project/.gstack/INDEX.md": "## Principles\n\n- **Prove it works.** Always.\n\n## Playbooks\n\n- **Housekeeping.** Cleanup.\n",
+    "project/.gstack/principles/prove-it-works.md": "# Prove\n",
+    "project/.gstack/playbooks/housekeeping.md": "### Housekeeping\n",
+  });
+  const errors = doctor(root).of("project overlay").filter((row) => row.severity === "error");
+  assert.equal(errors.length, 2);
+  assert.match(errors[0].detail, /has the name of gstack's \*\*Prove It Works\*\*/);
+  assert.match(errors[1].detail, /has the name of gstack's \*\*Housekeeping\*\*/);
+});
+
+test("tightening a principle gstack doesn't have is an error", (t) => {
+  const root = makeLocalMarketplaceInstall(t);
+  write(root, { "project/.gstack/INDEX.md": "## Triggers\n\n- Shipping a map → screenshot it in game. Tightens **Prove Everything**.\n" });
+  const [row] = doctor(root).of("project overlay");
+  assert.equal(row.severity, "error");
+  assert.match(row.detail, /Tightens \*\*Prove Everything\*\*`, but gstack has no principle by that name/);
+});
+
+test("an overlay with no index, an unknown section, or a trigger with no arrow is a warning", (t) => {
+  const root = makeLocalMarketplaceInstall(t);
+  write(root, { "project/.gstack/principles/a.md": "# A\n" });
+  assert.match(doctor(root).of("project overlay")[0].detail, /has no INDEX\.md/);
+  write(root, { "project/.gstack/INDEX.md": "## Gotchas\n\n- Something.\n\n## Triggers\n\n- Always screenshot.\n\n## Principles\n\n- **A.** Sometimes.\n" });
+  const r = doctor(root);
+  assert.equal(r.status, 0);
+  const details = r.of("project overlay").map((row) => `${row.severity} ${row.detail}`);
+  assert.ok(details.some((d) => /^warn .*`## Gotchas` section/.test(d)));
+  assert.ok(details.some((d) => /^warn .*has a line with no `→`/.test(d)));
 });
