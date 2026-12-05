@@ -167,7 +167,8 @@ For a run that drifts, [`references/prompting.md`](references/prompting.md) has 
 ## Make gstack my own
 
 - [`/automate-me`](../automate-me/SKILL.md) drafts a personal mode skill from the user's own history, to use alongside `/go-mode`.
-- [`/reflect`](../reflect/SKILL.md) after a session turns its lessons into skill edits the user approves.
+- [`/reflect`](../reflect/SKILL.md) after a session turns its lessons into skill edits the user approves. Lessons about one project's domain go to that project's overlay.
+- A `.gstack/` folder in a project adds that domain's principles, playbooks, and triggers to `/go-mode`, such as the gotchas of a niche tool. An overlay can add rules or make gstack's stricter, never weaker. The **Project overlay** section of [`go-mode`](../go-mode/SKILL.md) owns the format, and {{doctor_command}} checks it.
 - `/go-mode write a skill for <workflow>` runs the authoring playbook. The eval playbook tests a skill change blind.
 - Fix a misbehaving skill in its own PR, not inside the feature work where it went wrong.
 

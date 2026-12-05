@@ -63,6 +63,7 @@ Start each chat in a mode. [`/chat-mode`](skills/chat-mode/SKILL.md) only talks.
 - [`correct`](skills/correct/SKILL.md): stops agents from repeating the same mistakes in a repo.
 - [`loop-audit`](skills/loop-audit/SKILL.md): lists a project's eight feedback loops with a command or a proposal for each, and builds the fix for the weakest one.
 - [`guard`](skills/guard/SKILL.md): installs a pre-tool hook in a project that stops agents from editing the primary checkout on the default branch, running git commands that destroy work, or skipping git hooks.
+- Project overlay: a `.gstack/` folder in a project adds that domain's principles, playbooks and triggers to `go-mode`. It can add rules or make gstack's stricter, never weaker. See the Project overlay section of [`go-mode`](skills/go-mode/SKILL.md).
 - `principle-*`: 25 one-rule skills that `go-mode` indexes and cites, such as [`principle-prove-it-works`](skills/principle-prove-it-works/SKILL.md) and [`principle-test-where-the-bug-lives`](skills/principle-test-where-the-bug-lives/SKILL.md), which picks the layer to test a change at.
 
 ## Install
