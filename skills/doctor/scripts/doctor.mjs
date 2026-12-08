@@ -13,6 +13,8 @@ const MIN_STEM = 5;
 const MIN_STEM_SHARE = 2 / 3;
 const OVERLAY = ".gstack";
 const OVERLAY_SECTIONS = ["Principles", "Playbooks", "Triggers"];
+const CLOSING_STEPS = ["Opening a PR", "In-game check", "Handoff"];
+const DEFAULT_CLOSING_STEP = CLOSING_STEPS[0];
 
 const USAGE = "usage: doctor.mjs --plugin-root <dir> [--user-skills <dir>] [--project-skills <dir>] [--plugin-records <file>] [--marketplace-records <file>] [--settings <file>]... [--models-config <file>]";
 
@@ -314,6 +316,7 @@ function parseIndex(text) {
       name: line.match(/^- +\*\*([^*]+?)\.?\*\*/)?.[1] ?? null,
       file: line.match(/File: *`([^`]+)`/)?.[1] ?? null,
       tightens: [...line.matchAll(/tightens +\*\*([^*]+?)\.?\*\*/gi)].map((m) => m[1]),
+      closes: line.match(/closes +with +\*\*([^*]+?)\.?\*\*/i)?.[1] ?? null,
       saysTightens: /\btightens\b/i.test(line),
     }));
   return { sections, entries };
@@ -367,6 +370,15 @@ function overlayRows() {
       }
       routed.add(file.toLowerCase());
       if (!fs.existsSync(full)) add("error", `The ${kind} **${entry.name}** points at ${OVERLAY}/${file}, which does not exist.`, `Create ${OVERLAY}/${file}, or give the entry a \`File:\` that exists.`);
+      if (section !== "Playbooks") continue;
+      const closing = CLOSING_STEPS.find((s) => s.toLowerCase() === entry.closes?.toLowerCase());
+      if (entry.closes && !closing) {
+        add("error", `The playbook **${entry.name}** closes with **${entry.closes}**, which is not a closing step.`, `Use ${CLOSING_STEPS.map((s) => `**${s}**`).join(", ")}, or drop \`Closes with\` for the default, **${DEFAULT_CLOSING_STEP}**.`);
+      } else if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+        const step = closing ?? DEFAULT_CLOSING_STEP;
+        const last = fs.readFileSync(full, "utf8").replace(/\r\n/g, "\n").split(/^(?=\s*\d+\. )/m).filter((part) => /^\s*\d+\. /.test(part)).at(-1) ?? "";
+        if (!last.toLowerCase().includes(step.toLowerCase())) add("warn", `The last numbered step of ${OVERLAY}/${file} does not name **${step}**, the step the playbook **${entry.name}** closes with.`, `End the playbook with a numbered step that runs **${step}**, or change the entry's \`Closes with\`.`);
+      }
     }
   }
 
