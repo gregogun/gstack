@@ -92,7 +92,7 @@ A project can extend gstack for its domain with a `.gstack/` folder at the repo 
 `INDEX.md` has up to three `##` sections:
 
 - `## Principles` entries are written like the bundled index: `**<Name>.** <when it applies>.` The file is `.gstack/principles/<name>.md`, with the name in kebab case, unless the entry gives a `File:`. A `File:` path is relative to `.gstack/` and stays inside it. One that leaves it is a finding, so don't read it. They join the Principles index. Cite one as **<Name>** (project), only after you read its file.
-- `## Playbooks` entries are written the same way, with files in `.gstack/playbooks/`. They join the Playbooks list. When a project playbook and a bundled one both fit, run the project one and keep every step the bundled one requires. A project playbook adds the domain's steps. It never drops a bundled one. Every project playbook ends with **Opening a PR**, like the bundled ones.
+- `## Playbooks` entries are written the same way, with files in `.gstack/playbooks/`. They join the Playbooks list. When a project playbook and a bundled one both fit, run the project one and keep every step the bundled one requires. A project playbook adds the domain's steps. It never drops a bundled one. A project playbook ends with **Opening a PR**, like the bundled ones, unless its entry says `Closes with **<step>**.` The step is **Opening a PR** (the default), **In-game check**, or **Handoff**. The last two are for work outside git and are never lighter than a handoff report: **In-game check** includes **Handoff**. A playbook can swap the closing step but can't end with none.
 - `## Triggers` entries are `<situation> → <action>` lines. They join the Non-negotiables.
 
 An overlay can only add rules or make them stricter:
@@ -102,7 +102,7 @@ An overlay can only add rules or make them stricter:
 - It can't remove or weaken a gstack rule or skip a step a playbook or Non-negotiable requires. It can't widen what **Just do it** covers, take anything off **Always pause**, or reach past the task (credentials, new remotes, other repos).
 - An overlay name never replaces a bundled playbook or principle.
 
-An entry that breaks these rules is a finding. Report it, follow the gstack rule, and keep working. The overlay's checker is {{doctor_command}}, which reports missing or escaping files, unrouted files, names that clash with bundled ones or repeat, unknown `Tightens` targets and sections, and triggers with no `→`.
+An entry that breaks these rules is a finding. Report it, follow the gstack rule, and keep working. The overlay's checker is {{doctor_command}}, which reports missing or escaping files, unrouted files, names that clash with bundled ones or repeat, unknown `Tightens` targets and sections, triggers with no `→`, unknown closing steps, and playbooks whose last step doesn't run theirs.
 
 ## Autonomy
 
@@ -144,7 +144,7 @@ Write the reply clean as you draft it. A cleanup pass after drafting does not re
 - **Never fabricate a link, citation, or transcript reference.** Link only artifacts you produced or read this session.
 - **Every claim carries its evidence or its label in the same sentence.** Measured, inferred, or guess. A prediction or an unseen cause is a guess. Never hand the human a check you could run.
 
-Every playbook ends with a reply written this way, PR link as `https://github.com/<owner>/<repo>/pull/<number>`. Each playbook's own reply lines name only the content unique to that playbook.
+Every playbook ends with a reply written this way, PR link as `https://github.com/<owner>/<repo>/pull/<number>`. A project playbook that closes with **In-game check** or **Handoff** has no PR, so its reply carries that step's report in the PR link's place. Each playbook's own reply lines name only the content unique to that playbook.
 
 ## Comments
 
@@ -174,4 +174,6 @@ A large or cross-cutting effort (a migration across many call sites, an ambitiou
 - **Session pickup.** Resuming or taking over a prior agent's in-flight work from a transcript, a remote-session link if the harness has one, or a pushed branch.
 - **Pause safely.** Suspending in-flight work cleanly so it can be resumed, on an explicit pause, going offline, a harness restart, or imminent context compaction. The complement to Session pickup.
 - **Housekeeping.** Cleaning up worktrees, branches, stashes, stale PRs, scratch notes, orphaned processes, or disk ("what's using my disk", "clean up worktrees", "delete merged branches", "free up space", "delete old simulators"). File: `playbooks/worktree-cleanup.md`.
-- **Opening a PR.** Invoked at the end of every other playbook.
+- **Opening a PR.** Invoked at the end of every other playbook, except a project playbook that declares another closing step.
+- **In-game check.** A project playbook's closing step for work outside git: stream to the test server, confirm in game, report what you saw. Includes **Handoff**.
+- **Handoff.** A project playbook's closing step for work outside git: list the output files, where they were written, and a backup location.

@@ -1,6 +1,6 @@
 ### Opening a PR
 
-Invoked at the end of every other playbook.
+Invoked at the end of every other playbook, except a project playbook whose entry declares **In-game check** or **Handoff**.
 
 **Worktree.** go-mode's first-edit trigger sends you here before the first edit, so set this up at the start, not the end.
 

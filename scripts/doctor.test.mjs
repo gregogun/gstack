@@ -291,11 +291,62 @@ test("a project overlay whose entries all resolve is ok", (t) => {
     "project/.gstack/INDEX.md":
       "# Overlay\n\n## Principles\n\n- **Regenerate Map Files.** Editing a map. Tightens **Prove It Works**.\n\n## Playbooks\n\n- **New Interior.** Building an interior. File: `playbooks/interior.md`.\n\n## Triggers\n\n- Changing an interior → drive it in the editor and screenshot it.\n",
     "project/.gstack/principles/regenerate-map-files.md": "# Regenerate Map Files\n",
-    "project/.gstack/playbooks/interior.md": "### New Interior\n",
+    "project/.gstack/playbooks/interior.md": "### New Interior\n\n1. Build it.\n2. Run **Opening a PR**.\n",
   });
   const r = doctor(root);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(r.of("project overlay").map((row) => row.severity), ["ok"]);
+});
+
+test("a playbook that declares In-game check passes when its last step runs it", (t) => {
+  const root = makeLocalMarketplaceInstall(t);
+  write(root, {
+    "project/.gstack/INDEX.md": "## Playbooks\n\n- **New Prop.** Streaming a prop. Closes with **In-game check**.\n",
+    "project/.gstack/playbooks/new-prop.md": "### New Prop\n\n1. Export the prop.\n2. Run **In-game check**.\n",
+  });
+  const r = doctor(root);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.of("project overlay").map((row) => row.severity), ["ok"]);
+});
+
+test("a playbook with no Closes with defaults to Opening a PR", (t) => {
+  const root = makeLocalMarketplaceInstall(t);
+  write(root, {
+    "project/.gstack/INDEX.md": "## Playbooks\n\n- **New Script.** Writing a script.\n",
+    "project/.gstack/playbooks/new-script.md": "### New Script\n\n1. Write it.\n2. Run **Opening a PR**.\n",
+  });
+  assert.deepEqual(doctor(root).of("project overlay").map((row) => row.severity), ["ok"]);
+  write(root, { "project/.gstack/playbooks/new-script.md": "### New Script\n\n1. Write it.\n2. Run **Handoff**.\n" });
+  const [row] = doctor(root).of("project overlay");
+  assert.equal(row.severity, "warn");
+  assert.match(row.detail, /does not name \*\*Opening a PR\*\*/);
+});
+
+test("a closing step outside the set is an error that names the allowed steps", (t) => {
+  const root = makeLocalMarketplaceInstall(t);
+  write(root, {
+    "project/.gstack/INDEX.md": "## Playbooks\n\n- **New Prop.** Streaming a prop. Closes with **Ship It**.\n",
+    "project/.gstack/playbooks/new-prop.md": "### New Prop\n\n1. Run **Ship It**.\n",
+  });
+  const r = doctor(root);
+  assert.equal(r.status, 1);
+  const [row] = r.of("project overlay");
+  assert.equal(row.severity, "error");
+  assert.match(row.detail, /closes with \*\*Ship It\*\*, which is not a closing step/);
+  assert.match(row.fix, /Opening a PR\*\*, \*\*In-game check\*\*, \*\*Handoff\*\*/);
+});
+
+test("a playbook whose last step doesn't name its closing step is a warning", (t) => {
+  const root = makeLocalMarketplaceInstall(t);
+  write(root, {
+    "project/.gstack/INDEX.md": "## Playbooks\n\n- **New Prop.** Streaming a prop. Closes with **Handoff**.\n",
+    "project/.gstack/playbooks/new-prop.md": "### New Prop\n\n1. Run **Handoff**.\n2. Tell the user it is done.\n",
+  });
+  const r = doctor(root);
+  assert.equal(r.status, 0);
+  const [row] = r.of("project overlay");
+  assert.equal(row.severity, "warn");
+  assert.match(row.detail, /last numbered step of \.gstack\/playbooks\/new-prop\.md does not name \*\*Handoff\*\*/);
 });
 
 test("an overlay entry with no file is an error, and a file with no entry is a warning", (t) => {
@@ -316,7 +367,7 @@ test("an overlay can't take a bundled name, even one that sets its own file", (t
   write(root, {
     "project/.gstack/INDEX.md": "## Principles\n\n- **Prove it works.** Always.\n\n## Playbooks\n\n- **Housekeeping.** Cleanup.\n",
     "project/.gstack/principles/prove-it-works.md": "# Prove\n",
-    "project/.gstack/playbooks/housekeeping.md": "### Housekeeping\n",
+    "project/.gstack/playbooks/housekeeping.md": "### Housekeeping\n\n1. Run **Opening a PR**.\n",
   });
   const errors = doctor(root).of("project overlay").filter((row) => row.severity === "error");
   assert.equal(errors.length, 2);
@@ -350,7 +401,7 @@ test("an overlay name can't take a bundled name from the other section, or repea
     "project/.gstack/INDEX.md": "## Principles\n\n- **Housekeeping.** Tidy.\n- **Twice.** Once.\n\n## Playbooks\n\n- **Prove It Works.** Run it.\n- **Twice.** Again. File: `principles/twice.md`.\n",
     "project/.gstack/principles/housekeeping.md": "# H\n",
     "project/.gstack/principles/twice.md": "# T\n",
-    "project/.gstack/playbooks/prove-it-works.md": "### P\n",
+    "project/.gstack/playbooks/prove-it-works.md": "### P\n\n1. Run **Opening a PR**.\n",
   });
   const errors = doctor(root).of("project overlay").filter((row) => row.severity === "error").map((row) => row.detail);
   assert.ok(errors.some((d) => /project principle \*\*Housekeeping\*\* has the name of gstack's \*\*Housekeeping\*\*/.test(d)));
@@ -386,7 +437,7 @@ test("the overlay parser reads names from gstack's real go-mode index", (t) => {
     "project/.gstack/INDEX.md": "## Principles\n\n- **Laziness Protocol.** Mine.\n- **Local.** Tightens **Guard the Context Window**.\n\n## Playbooks\n\n- **Authoring or modifying a skill.** Mine.\n",
     "project/.gstack/principles/laziness-protocol.md": "# L\n",
     "project/.gstack/principles/local.md": "# L\n",
-    "project/.gstack/playbooks/authoring-or-modifying-a-skill.md": "### A\n",
+    "project/.gstack/playbooks/authoring-or-modifying-a-skill.md": "### A\n\n1. Run **Opening a PR**.\n",
   });
   const rows = doctor(root).of("project overlay");
   assert.deepEqual(rows.map((row) => row.severity), ["error", "error"]);
