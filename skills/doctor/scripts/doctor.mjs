@@ -2,9 +2,9 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { expand, readJson, real, resolvePlugins, show } from "../../go-mode/scripts/plugins.mjs";
 import { checkModelRows, MODEL_ROLES_PATH, MODEL_VALUES_PATH, parseRoles } from "../../go-mode/scripts/model-table.mjs";
 
 const BUILD_INPUTS = "build-inputs.json";
@@ -42,23 +42,11 @@ try {
 }
 if (!args["plugin-root"]) usage();
 
-const expand = (p) => (p?.startsWith("~/") ? path.join(os.homedir(), p.slice(2)) : p);
-const show = (p) => (p.startsWith(os.homedir() + path.sep) ? `~${p.slice(os.homedir().length)}` : p);
-const real = (p) => (fs.existsSync(p) ? fs.realpathSync(p) : path.resolve(p));
 const code = (names) => names.map((n) => `\`${n}\``).join(", ");
 const once = (fn) => {
   let value;
   return () => (value ??= fn());
 };
-
-function readJson(p) {
-  if (!p || !fs.existsSync(p)) return null;
-  try {
-    return JSON.parse(fs.readFileSync(p, "utf8"));
-  } catch (e) {
-    throw new Error(`${show(p)} is not valid JSON (${e.message})`);
-  }
-}
 
 const pluginRoot = real(expand(args["plugin-root"]));
 const cwd = real(process.cwd());
@@ -96,33 +84,15 @@ function pluginSkills(dir, id) {
   });
 }
 
-const installs = once(() => {
-  const file = expand(args["plugin-records"]);
-  const records = readJson(file)?.plugins ?? {};
-  if (Object.values(records).some((list) => !Array.isArray(list))) throw new Error(`${show(file)} lists a plugin's installs as something other than an array`);
-  const marketplaces = readJson(expand(args["marketplace-records"])) ?? {};
-  const enabled = Object.assign({}, ...args.settings.map((f) => readJson(expand(f))?.enabledPlugins ?? {}));
-
-  // A plugin from a local directory marketplace loads in place from the marketplace folder, not from its install path.
-  function loadDir(id, record) {
-    const market = marketplaces[id.split("@")[1]];
-    if (market?.source?.source === "directory") {
-      const entry = readJson(path.join(market.installLocation, ".claude-plugin/marketplace.json"))?.plugins?.find((p) => p.name === id.split("@")[0]);
-      if (typeof entry?.source === "string") return { dir: path.resolve(market.installLocation, entry.source), repo: market.installLocation };
-    }
-    return { dir: record.installPath, repo: null };
-  }
-
-  const own = [];
-  const others = [];
-  for (const [id, list] of Object.entries(records)) {
-    const loads = list.map((record) => ({ id, ...record, ...loadDir(id, record) }));
-    own.push(...loads.filter((l) => real(l.dir) === pluginRoot));
-    const other = loads.find((l) => real(l.dir) !== pluginRoot && (l.scope === "user" || l.scope === "managed" || (l.projectPath && real(l.projectPath) === cwd)));
-    if (other && (enabled[id] ?? readJson(path.join(other.dir, ".claude-plugin/plugin.json"))?.defaultEnabled ?? true)) others.push(other);
-  }
-  return { own, others };
-});
+const installs = once(() =>
+  resolvePlugins({
+    pluginRoot,
+    cwd,
+    pluginRecords: args["plugin-records"],
+    marketplaceRecords: args["marketplace-records"],
+    settings: args.settings,
+  }),
+);
 
 const skills = once(() => {
   const userDir = args["user-skills"] && expand(args["user-skills"]);
