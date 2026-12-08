@@ -16,10 +16,6 @@ export function readJson(p) {
   }
 }
 
-/*
- * Splits the install records into the loads of the plugin at `pluginRoot` (own) and the
- * enabled loads of every other plugin that applies to `cwd` (others), sorted by plugin id.
- */
 export function resolvePlugins({ pluginRoot, cwd, pluginRecords, marketplaceRecords, settings = [] }) {
   const file = expand(pluginRecords);
   const records = readJson(file)?.plugins ?? {};
