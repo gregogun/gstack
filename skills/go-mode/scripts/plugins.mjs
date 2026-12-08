@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -45,4 +46,25 @@ export function resolvePlugins({ pluginRoot, cwd, pluginRecords, marketplaceReco
     if (other && (enabled[id] ?? readJson(path.join(other.dir, ".claude-plugin/plugin.json"))?.defaultEnabled ?? true)) others.push(other);
   }
   return { own, others };
+}
+
+export const OVERLAY = ".gstack";
+
+export function repoRoot(cwd) {
+  try {
+    return real(execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim());
+  } catch {
+    return cwd;
+  }
+}
+
+/*
+ * The places an overlay can live, in the order go-mode reads them: enabled plugins by id, then the repo.
+ * An entry exists whether or not its `.gstack/` does, so a caller can report a missing one.
+ * A plugin that loads from the repo root stands in for the repo, so its overlay is read once.
+ */
+export function overlaySources(opts) {
+  const plugins = resolvePlugins(opts).others.map((l) => ({ origin: l.id, dir: real(l.dir) }));
+  const repo = repoRoot(opts.cwd);
+  return plugins.some((p) => p.dir === repo) ? plugins : [...plugins, { origin: "repo", dir: repo }];
 }
