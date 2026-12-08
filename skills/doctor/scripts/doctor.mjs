@@ -1,17 +1,15 @@
 #!/usr/bin/env node
 
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { expand, OVERLAY, overlaySources, readJson, real, resolvePlugins, show } from "../../go-mode/scripts/plugins.mjs";
 import { checkModelRows, MODEL_ROLES_PATH, MODEL_VALUES_PATH, parseRoles } from "../../go-mode/scripts/model-table.mjs";
 
 const BUILD_INPUTS = "build-inputs.json";
 const MIN_EDIT_LENGTH = 5;
 const MIN_STEM = 5;
 const MIN_STEM_SHARE = 2 / 3;
-const OVERLAY = ".gstack";
 const OVERLAY_SECTIONS = ["Principles", "Playbooks", "Triggers"];
 const CLOSING_STEPS = ["Opening a PR", "In-game check", "Handoff"];
 const DEFAULT_CLOSING_STEP = CLOSING_STEPS[0];
@@ -42,23 +40,11 @@ try {
 }
 if (!args["plugin-root"]) usage();
 
-const expand = (p) => (p?.startsWith("~/") ? path.join(os.homedir(), p.slice(2)) : p);
-const show = (p) => (p.startsWith(os.homedir() + path.sep) ? `~${p.slice(os.homedir().length)}` : p);
-const real = (p) => (fs.existsSync(p) ? fs.realpathSync(p) : path.resolve(p));
 const code = (names) => names.map((n) => `\`${n}\``).join(", ");
 const once = (fn) => {
   let value;
   return () => (value ??= fn());
 };
-
-function readJson(p) {
-  if (!p || !fs.existsSync(p)) return null;
-  try {
-    return JSON.parse(fs.readFileSync(p, "utf8"));
-  } catch (e) {
-    throw new Error(`${show(p)} is not valid JSON (${e.message})`);
-  }
-}
 
 const pluginRoot = real(expand(args["plugin-root"]));
 const cwd = real(process.cwd());
@@ -96,33 +82,15 @@ function pluginSkills(dir, id) {
   });
 }
 
-const installs = once(() => {
-  const file = expand(args["plugin-records"]);
-  const records = readJson(file)?.plugins ?? {};
-  if (Object.values(records).some((list) => !Array.isArray(list))) throw new Error(`${show(file)} lists a plugin's installs as something other than an array`);
-  const marketplaces = readJson(expand(args["marketplace-records"])) ?? {};
-  const enabled = Object.assign({}, ...args.settings.map((f) => readJson(expand(f))?.enabledPlugins ?? {}));
-
-  // A plugin from a local directory marketplace loads in place from the marketplace folder, not from its install path.
-  function loadDir(id, record) {
-    const market = marketplaces[id.split("@")[1]];
-    if (market?.source?.source === "directory") {
-      const entry = readJson(path.join(market.installLocation, ".claude-plugin/marketplace.json"))?.plugins?.find((p) => p.name === id.split("@")[0]);
-      if (typeof entry?.source === "string") return { dir: path.resolve(market.installLocation, entry.source), repo: market.installLocation };
-    }
-    return { dir: record.installPath, repo: null };
-  }
-
-  const own = [];
-  const others = [];
-  for (const [id, list] of Object.entries(records)) {
-    const loads = list.map((record) => ({ id, ...record, ...loadDir(id, record) }));
-    own.push(...loads.filter((l) => real(l.dir) === pluginRoot));
-    const other = loads.find((l) => real(l.dir) !== pluginRoot && (l.scope === "user" || l.scope === "managed" || (l.projectPath && real(l.projectPath) === cwd)));
-    if (other && (enabled[id] ?? readJson(path.join(other.dir, ".claude-plugin/plugin.json"))?.defaultEnabled ?? true)) others.push(other);
-  }
-  return { own, others };
-});
+const installs = once(() =>
+  resolvePlugins({
+    pluginRoot,
+    cwd,
+    pluginRecords: args["plugin-records"],
+    marketplaceRecords: args["marketplace-records"],
+    settings: args.settings,
+  }),
+);
 
 const skills = once(() => {
   const userDir = args["user-skills"] && expand(args["user-skills"]);
@@ -322,17 +290,10 @@ function parseIndex(text) {
   return { sections, entries };
 }
 
-function repoRoot() {
-  try {
-    return real(execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim());
-  } catch {
-    return cwd;
-  }
-}
+const labelOf = (origin) => (origin === "repo" ? "project" : origin);
 
-function overlayRows() {
-  const dir = path.join(repoRoot(), OVERLAY);
-  if (!fs.existsSync(dir)) return [{ severity: "n/a", detail: `This project has no ${OVERLAY}/ folder.`, fix: "" }];
+function inspectOverlay({ origin, dir: root }, seen) {
+  const dir = path.join(root, OVERLAY);
   if (!fs.statSync(dir).isDirectory()) return [{ severity: "warn", detail: `${OVERLAY} is a file, not a folder, so go-mode reads none of it.`, fix: `Replace it with a ${OVERLAY}/ folder holding INDEX.md.` }];
   const indexFile = path.join(dir, "INDEX.md");
   if (!fs.existsSync(indexFile)) return [{ severity: "warn", detail: `${OVERLAY}/ has no INDEX.md, so go-mode reads none of it.`, fix: `Add ${OVERLAY}/INDEX.md with a line for each principle, playbook and trigger.` }];
@@ -345,7 +306,6 @@ function overlayRows() {
   const rows = [];
   const add = (severity, detail, fix) => rows.push({ severity, detail, fix });
   const routed = new Set();
-  const seen = new Map();
 
   for (const name of sections.keys()) {
     if (!OVERLAY_SECTIONS.includes(name)) add("warn", `${OVERLAY}/INDEX.md has a \`## ${name}\` section, which go-mode does not read.`, `Move its entries under ${code(OVERLAY_SECTIONS.map((s) => `## ${s}`))}.`);
@@ -359,9 +319,11 @@ function overlayRows() {
         continue;
       }
       const key = kebab(entry.name);
-      if (seen.has(key)) add("error", `${OVERLAY}/INDEX.md names **${entry.name}** twice, under \`## ${seen.get(key)}\` and \`## ${section}\`.`, "Rename or merge one of them.");
-      else seen.set(key, section);
-      if (bundledAll.has(key)) add("error", `The project ${kind} **${entry.name}** has the name of gstack's **${bundledAll.get(key)}**. An overlay can't replace a bundled one.`, `Rename it. To make a gstack principle stricter, write \`Tightens **<principle>**.\` on a principle or trigger.`);
+      const earlier = seen.get(key);
+      if (earlier?.origin === origin) add("error", `${OVERLAY}/INDEX.md names **${entry.name}** twice, under \`## ${earlier.section}\` and \`## ${section}\`.`, "Rename or merge one of them.");
+      else if (earlier) add("error", `**${entry.name}** is also defined by the ${labelOf(earlier.origin)} overlay. Two overlays can't share a name, so go-mode can't tell which one a citation means.`, `Rename it in ${origin === "repo" ? "the project overlay" : `the ${origin} overlay`}, or drop one of the two.`);
+      else seen.set(key, { origin, section });
+      if (bundledAll.has(key)) add("error", `The ${labelOf(origin)} ${kind} **${entry.name}** has the name of gstack's **${bundledAll.get(key)}**. An overlay can't replace a bundled one.`, `Rename it. To make a gstack principle stricter, write \`Tightens **<principle>**.\` on a principle or trigger.`);
       const file = path.normalize(entry.file ?? `${folder}/${key}.md`);
       const full = path.resolve(dir, file);
       if (path.relative(dir, full).startsWith("..") || path.isAbsolute(path.relative(dir, full))) {
@@ -406,6 +368,22 @@ function overlayRows() {
   return rows.length ? rows : ok(`${OVERLAY}/INDEX.md routes every overlay file, each entry's file exists inside it, and no name repeats or replaces a bundled one.`);
 }
 
+function overlayRows() {
+  const sources = overlaySources({
+    pluginRoot,
+    cwd,
+    pluginRecords: args["plugin-records"],
+    marketplaceRecords: args["marketplace-records"],
+    settings: args.settings,
+  }).filter((source) => fs.existsSync(path.join(source.dir, OVERLAY)));
+  if (!sources.length) return [{ severity: "n/a", detail: `Neither this project nor an enabled plugin has a ${OVERLAY}/ folder.`, fix: "" }];
+  const seen = new Map();
+  return sources.flatMap((source) => {
+    const at = `${labelOf(source.origin)} overlay at ${show(path.join(source.dir, OVERLAY, "INDEX.md"))}`;
+    return inspectOverlay(source, seen).map((row) => ({ ...row, detail: `${at}: ${row.detail}` }));
+  });
+}
+
 const CHECKS = [
   ["clash", clashRows],
   ["project copy", projectCopyRows],
@@ -413,7 +391,7 @@ const CHECKS = [
   ["install scope", installScopeRows],
   ["stale build", staleBuildRows],
   ["model config", modelConfigRows],
-  ["project overlay", overlayRows],
+  ["overlays", overlayRows],
 ];
 
 let stopped = false;
