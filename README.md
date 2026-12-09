@@ -4,6 +4,8 @@ gstack is a personal fork of [pstack](https://github.com/cursor/plugins/tree/182
 
 Start each chat in a mode. [`/chat-mode`](skills/chat-mode/SKILL.md) only talks. [`/lite-mode`](skills/lite-mode/SKILL.md) tries an idea or makes a quick fix. [`/go-mode`](skills/go-mode/SKILL.md) picks a playbook for the task and runs the other skills when the steps need them. Ask [`/go-help`](skills/go-help/SKILL.md) when you are not sure which skill fits.
 
+[The ideas behind gstack](https://github.com/gregogun/gstack/blob/main/docs/ideas.md) explains why the skills work the way they do.
+
 ## Skills
 
 - [`go-mode`](skills/go-mode/SKILL.md): the entry point for any non-trivial task. Routes the task to a playbook.
