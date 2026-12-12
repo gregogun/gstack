@@ -17,6 +17,7 @@ Start each chat in a mode. [`/chat-mode`](skills/chat-mode/SKILL.md) only talks.
 - [`sharpen`](skills/sharpen/SKILL.md): aims a task higher without overspecifying it.
 - [`grilling`](skills/grilling/SKILL.md): interviews you about an idea until the product decisions are settled.
 - [`to-spec`](skills/to-spec/SKILL.md): turns a settled conversation into a short feature spec.
+- [`grilling-v2`](skills/grilling-v2/SKILL.md) and [`to-spec-v2`](skills/to-spec-v2/SKILL.md): trial versions that run beside `grilling` and `to-spec`. They ask one question at a time about one thing, park the other threads in a session file, and spec only the first version with the tests that name a bug.
 - [`to-tickets`](skills/to-tickets/SKILL.md): splits a spec into labeled vertical-slice tickets.
 - [`how`](skills/how/SKILL.md): explains how a subsystem works.
 - [`why`](skills/why/SKILL.md): finds out why code is shaped the way it is.

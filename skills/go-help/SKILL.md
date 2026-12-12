@@ -73,6 +73,8 @@ The default answer is `/go-mode`, which runs most of the others when its steps n
 | Have different models review a diff and try to break it | [`/interrogate`](../interrogate/SKILL.md) |
 | Settle the product decisions behind an idea by being interviewed | [`/grilling`](../grilling/SKILL.md) |
 | Turn a settled conversation into a short feature spec | [`/to-spec`](../to-spec/SKILL.md) |
+| Get one thing clear enough to try, one question at a time, with other threads parked for later (trial) | [`/grilling-v2`](../grilling-v2/SKILL.md) |
+| Spec only the first version, with how you'll validate it and only the tests that name a bug (trial) | [`/to-spec-v2`](../to-spec-v2/SKILL.md) |
 | Split a spec into labeled tickets an agent or a human can pick up | [`/to-tickets`](../to-tickets/SKILL.md) |
 | Answer a design or behavior question with a throwaway sketch | [`/prototype`](../prototype/SKILL.md) |
 | Draw an exploded view or technical illustration of an object or mechanism, with an offline viewer and SVG/PNG/PDF export | [`/teardown`](../teardown/SKILL.md) |
