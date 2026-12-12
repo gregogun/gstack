@@ -14,7 +14,7 @@ Spec the first version the user will try, nothing more. A test earns its place b
 
 1. **Check the decisions exist.** You need what the first version does, who it's for, what's out of scope, and how the user will know it solved their problem. A **grilling-v2** session file holds all four. If the conversation hasn't settled them, stop and offer `/grilling-v2` first.
 2. **Ground in the repo.** Read the code the feature touches. If `GLOSSARY.md` exists, use its terms throughout the spec, and respect any ADRs in the area.
-3. **Decide how it gets checked.** Validation comes first: the user runs the first version on their own problem, as the conversation settled. Then propose a test only for a path that meets both conditions:
+3. **Decide how it gets checked.** Validation comes first. The user runs the first version on their own problem, as the conversation settled. Then propose a test only for a path that meets both conditions:
    - A break costs money, data or access, or breaks the feature's core promise.
    - Running the feature would not show the break, because it is silent, rare, or shows up only later.
 
@@ -56,7 +56,7 @@ Forks the conversation handed to a prototype or to `architect`, one line each.
 
 ## Testing
 
-The tests confirmed in step 4, each with the bug it catches and its seam. "None" when no path qualifies. Everything else is checked by running it.
+The tests confirmed in step 4, one line each, as `<critical path>: <bug it catches>, at <seam>`. "None" when no path qualifies. Everything else is checked by running it.
 
 ## Out of scope
 
@@ -76,4 +76,4 @@ The spec's link or path, its Validation line, the confirmed tests or "None", the
 | A Testing entry names a seam but no bug | Name the bug it catches, or delete the entry. |
 | A Testing entry covers a break the user would see the first time they run it | Delete it. Running it is the check. |
 | A user story covers an edge case the conversation never settled | Move it to Out of scope. |
-| The Validation section is empty or says "tests pass" | Write what the user does and sees, from the conversation. If it was never settled, offer `/grilling-v2`. |
+| The Validation section says "tests pass" or names no user action | Rewrite it as what the user does and sees. |

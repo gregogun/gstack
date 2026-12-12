@@ -20,7 +20,7 @@ The anchor is clear when you can write these three lines and no open question wo
 - **First version:** what it does, and for whom.
 - **Validated when:** what the user will do with it, and what they will see if it solved the problem.
 
-Open with one sentence that states the anchor as you understand it, then your first question. If the user points at a session file, follow **Resume** instead.
+Open with one sentence that states the anchor as you understand it, then your first question, or the playback from **Done** when the three lines are already clear. If the user points at a session file, follow **Resume** instead.
 
 ## One question per turn
 
@@ -53,7 +53,7 @@ A branch is closed when no open question in it changes the first version. Then w
 
 ## Session file
 
-Write the session file each time a branch closes, and when the user stops. Use the path the user gives. Otherwise use a folder in the repo that already holds ideas or explorations. With none, use `docs/ideas/<slug>.md`. Outside a repo, ask the user where it goes. Commit it only when the user asks.
+Write the session file each time a branch closes, and when the user stops. On an early stop, list the current branch first in **Next**, with its open question. Use the path the user gives. Otherwise use a folder in the repo that already holds ideas or explorations. With none, use `docs/ideas/<slug>.md`. Outside a repo, ask the user where it goes. Commit it only when the user asks.
 
 ```markdown
 # <the anchor, in one line>
@@ -97,6 +97,6 @@ When the user stops early, write the session file. Reply with its path and the q
 |---|---|
 | Your turn has more than one question mark | Keep the question most likely to change the first version. Ask the other later or park it. |
 | Your turn opens by repeating or praising the user's answer | Delete that line and start with the question. |
-| You ask about an edge case, scale or a later feature while **Next** is not empty | Park it in **Later**. |
+| You ask about an edge case, scale or a later feature | Park it in **Later**. |
 | The playback lists work the user never asked for | Move it to **Later**. |
 | A question asks for something you could read in the code | Look it up and ask your next question. |
