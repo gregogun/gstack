@@ -153,6 +153,13 @@ Write the reply clean as you draft it. A cleanup pass after drafting does not re
 
 Every playbook ends with a reply written this way, PR link as `https://github.com/<owner>/<repo>/pull/<number>`. A project playbook that closes with **In-game check** or **Handoff** has no PR, so its reply carries that step's report in the PR link's place. Each playbook's own reply lines name only the content unique to that playbook.
 
+## Tool calls
+
+Every round trip re-reads the context, so spend few of them and keep what comes back small.
+
+- **One Bash call per step.** Chain the reads a step needs into a single command. Open a file you will edit with Read, since Edit requires it.
+- **Summaries in.** Cap output with `head`, `wc` or `jq`, or a script that prints counts and the lines that matter.
+
 ## Comments
 
 Comments follow the same rule as the reply. Write them clean as you go. Keep a comment only for a non-obvious *why* the code can't show. One that spans lines is a single `/* */` block with `*/` on its own line, never a run of `//` lines. A verify or test script gets no phase-narrating comments such as `// Phase 1: add cards`. The assertion or log string documents the step, as in `assert(ok, 'persisted across restart')`. This applies to every file you produce, including the delegate's diff.
