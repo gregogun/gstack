@@ -157,9 +157,8 @@ Every playbook ends with a reply written this way, PR link as `https://github.co
 
 Every round trip re-reads the context, so spend few of them and keep what comes back small.
 
-- **One Bash call per step.** Chain the reads a step needs into a single command.
+- **One Bash call per step.** Chain the reads a step needs into a single command. Open a file you will edit with Read, since Edit requires it.
 - **Summaries in.** Cap output with `head`, `wc` or `jq`, or a script that prints counts and the lines that matter.
-- **Edit an existing file.** Use Write to create a file, or to replace one whose content mostly changes.
 
 ## Comments
 
