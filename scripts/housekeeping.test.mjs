@@ -41,8 +41,6 @@ function fixture(t) {
   git(root, "init", "-q", "--bare", "-b", "main", origin);
   git(root, "clone", "-q", origin, repo);
   git(repo, "checkout", "-q", "-b", "main");
-  fs.writeFileSync(path.join(repo, ".gitignore"), ".env.local\nnode_modules/\ndist/\n");
-  git(repo, "add", ".gitignore");
   commit(repo, "base.txt", "base");
   git(repo, "push", "-q", "-u", "origin", "main");
 
@@ -59,33 +57,16 @@ function fixture(t) {
   commit(repo, "unmerged.txt", "unmerged");
   git(repo, "checkout", "-q", "main");
 
-  const secrets = path.join(root, "wt-secrets");
-  git(repo, "worktree", "add", "-q", "-b", "wt-secrets", secrets, "main");
-  fs.writeFileSync(path.join(secrets, ".env.local"), "TOKEN=1\n");
-  fs.mkdirSync(path.join(secrets, "node_modules"));
-  fs.writeFileSync(path.join(secrets, "node_modules/x.js"), "x");
-
-  const rebuildable = path.join(root, "wt-rebuildable");
-  git(repo, "worktree", "add", "-q", "-b", "wt-rebuildable", rebuildable, "main");
-  fs.mkdirSync(path.join(rebuildable, "node_modules"));
-  fs.writeFileSync(path.join(rebuildable, "node_modules/x.js"), "x");
-
-  const buried = path.join(root, "wt-buried");
-  git(repo, "worktree", "add", "-q", "-b", "wt-buried", buried, "main");
-  fs.mkdirSync(path.join(buried, "dist"));
-  fs.writeFileSync(path.join(buried, "dist/.env.local"), "TOKEN=1\n");
-  fs.writeFileSync(path.join(buried, "dist/app.js"), "x");
-
   const bin = path.join(root, "bin");
   fs.mkdirSync(bin);
   const pr = (n, head) => [n, "merged", head, shippedTip, "false", "false", Math.floor(Date.now() / 1000), "ship it", "main"].join("\t");
   fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\nprintf '%s\\n' '${pr(2, "reused")}' '${pr(1, "shipped")}'\n`, { mode: 0o755 });
-  return { repo, secrets, rebuildable, buried, bin };
+  return { repo, bin };
 }
 
 function audit(t) {
   const fx = fixture(t);
-  const run = spawnSync("bash", [AUDIT, "--branches", "--worktrees", "-b", "origin/main", fx.repo], {
+  const run = spawnSync("bash", [AUDIT, "--branches", "-b", "origin/main", fx.repo], {
     env: { ...ENV, PATH: `${fx.bin}:${process.env.PATH}` },
     encoding: "utf8",
   });
@@ -100,16 +81,4 @@ test("audit buckets only branches whose PR merged as safe", (t) => {
   assert.equal(bucket("empty"), "keep", "new branch at the base tip is kept");
   assert.equal(bucket("reused"), "review", "name reused at a stale base tip is held, not safe");
   assert.equal(bucket("unmerged"), "keep", "branch with its own commits is kept");
-});
-
-test("audit holds worktrees that contain ignored files", (t) => {
-  const { worktrees, secrets, rebuildable, buried } = audit(t);
-  const row = (dir) => worktrees.find((r) => r.WORKTREE === dir);
-  assert.equal(row(secrets).BUCKET, "hold-ignored", "ignored .env.local blocks removal");
-  assert.match(row(secrets).IGNORED, /\.env\.local/);
-  assert.doesNotMatch(row(secrets).IGNORED, /node_modules/);
-  assert.equal(row(buried).BUCKET, "hold-ignored", "dist/.env.local blocks removal");
-  assert.match(row(buried).IGNORED, /dist\/\.env\.local/);
-  assert.doesNotMatch(row(buried).IGNORED, /app\.js/);
-  assert.equal(row(rebuildable).BUCKET, "safe", "ignored node_modules alone does not block removal");
 });

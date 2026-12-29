@@ -3,22 +3,17 @@
 # "# <section>", with a suggested bucket where the section has one. It fetches
 # the base ref but never deletes anything; the housekeeping skill owns removal.
 #
-# Usage: audit.sh [section...] [-b|--base <ref>] [-t|--transcripts <dir>] [repo-path]
-#   Sections: --worktrees --branches --stashes --prs --scratch --processes --disk.
+# Usage: audit.sh [section...] [-b|--base <ref>] [repo-path]
+#   Sections: --branches --stashes --prs --scratch --processes --disk.
 #   None means all. repo-path defaults to the current repo; --disk alone needs none.
-#   -t adds a directory of chat transcripts (JSONL) to scan for LAST_CHAT, and
-#   may repeat. It overrides $GSTACK_TRANSCRIPTS_DIR. With neither, LAST_CHAT is "-".
 #   -b sets the ref the MERGED column checks against (e.g. origin/integration).
 #   Without it the base is origin/HEAD, then origin/main, then origin/master.
 #   origin/HEAD is the remote's default branch, not necessarily the branch PRs
 #   merge into; pass -b when they differ.
 #   PR columns need gh and cover only your own PRs (gh pr list --author @me).
+#   clean-worktrees.mjs, beside this script, audits and removes worktrees.
 #
 # Buckets:
-#   worktrees  hold-wip (tracked edits), hold-open-pr, hold-ignored (IGNORED lists
-#              ignored paths outside the rebuildable ones), verify-recent-chat (a
-#              chat touched it in the last 4 days), safe (merged, or has a PR),
-#              review.
 #   branches   local rows: hold-worktree, hold-open-pr, safe (MERGED is pr: a
 #              merged PR's head contains the tip), review (upstream gone or a
 #              PR, but MERGED is not pr), keep. MERGED is base when the tip is in
@@ -32,17 +27,14 @@
 #   when they hold a port or are orphans (ORPHAN is yes).
 set -u
 
-rebuildable='^(node_modules|dist|build|\.next|\.turbo|coverage|\.cache|__pycache__)$'
-all="worktrees branches stashes prs scratch processes disk"
+all="branches stashes prs scratch processes disk"
 sections=""
 base=""
-transcripts=""
 stale_days=14
 while [ $# -gt 0 ]; do
 	case "$1" in
-	--worktrees|--branches|--stashes|--prs|--scratch|--processes|--disk) sections="$sections ${1#--}"; shift ;;
+	--branches|--stashes|--prs|--scratch|--processes|--disk) sections="$sections ${1#--}"; shift ;;
 	-b|--base) [ $# -ge 2 ] || { echo "error: $1 needs a ref" >&2; exit 2; }; base="$2"; shift 2 ;;
-	-t|--transcripts) [ $# -ge 2 ] || { echo "error: $1 needs a dir" >&2; exit 2; }; transcripts="$transcripts$2"$'\n'; shift 2 ;;
 	-h|--help) sed -n '2,/^set -u/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
 	-*) echo "error: unknown option: $1" >&2; exit 2 ;;
 	*) break ;;
@@ -50,7 +42,6 @@ while [ $# -gt 0 ]; do
 done
 [ $# -le 1 ] || { echo "error: unexpected argument: $2 (options go before repo-path)" >&2; exit 2; }
 [ -z "$sections" ] && sections="$all"
-[ -z "$transcripts" ] && [ -n "${GSTACK_TRANSCRIPTS_DIR:-}" ] && transcripts="$GSTACK_TRANSCRIPTS_DIR"$'\n'
 wants() { for s in "$@"; do case " $sections " in *" $s "*) return 0 ;; esac; done; return 1; }
 
 tmp=$(mktemp -d)
@@ -58,7 +49,7 @@ trap 'rm -rf "$tmp"' EXIT
 now=$(date +%s)
 field=$'\x1f'
 
-if wants worktrees branches stashes prs scratch processes; then
+if wants branches stashes prs scratch processes; then
 	repo="${1:-$(git rev-parse --show-toplevel 2>/dev/null)}"
 	[ -z "$repo" ] && { echo "not in a git repo; pass a repo path" >&2; exit 1; }
 	cd "$repo" || exit 1
@@ -69,7 +60,7 @@ if wants worktrees branches stashes prs scratch processes; then
 	git worktree list --porcelain | awk '/^worktree /{wt=substr($0, 10)} /^branch refs\/heads\//{print substr($0, 19) "\t" wt}' > "$tmp/wt_branches"
 fi
 
-if wants worktrees branches; then
+if wants branches; then
 	if [ -z "$base" ]; then
 		for cand in "$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)" origin/main origin/master; do
 			[ -n "$cand" ] && git rev-parse --verify --quiet "$cand^{commit}" >/dev/null && { base="$cand"; break; }
@@ -92,7 +83,7 @@ if wants worktrees branches; then
 fi
 
 prs="$tmp/prs"
-if wants worktrees branches prs; then
+if wants branches prs; then
 	gh pr list --author "@me" --state all --limit 1000 \
 		--json number,state,headRefName,headRefOid,isDraft,isCrossRepository,updatedAt,title,baseRefName \
 		--jq 'sort_by(.number) | reverse | .[] | [.number, (.state | ascii_downcase), .headRefName, .headRefOid, .isDraft, .isCrossRepository, (.updatedAt | fromdateiso8601), .title, .baseRefName] | @tsv' \
@@ -126,72 +117,6 @@ upstream_state() {
 	else echo tracking; fi
 }
 mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
-
-section_worktrees() {
-	[ -z "$transcripts" ] && echo "warn: no transcripts dir (-t or GSTACK_TRANSCRIPTS_DIR); LAST_CHAT will be -" >&2
-	printf '%s' "$transcripts" | while IFS= read -r d; do
-		[ -d "$d" ] || echo "warn: transcripts dir not found: $d; LAST_CHAT skips it" >&2
-	done
-
-	echo "# worktrees"
-	printf "SIZE\tAGE\tMERGED\tDIRTY\tIGNORED\tREMOTE\tPR\tLAST_CHAT\tBUCKET\tWORKTREE\n"
-	while IFS= read -r wt; do
-		[ "$wt" = "$main_wt" ] && continue
-
-		size=$(du -sh "$wt" 2>/dev/null | awk '{print $1}')
-		head=$(git -C "$wt" rev-parse HEAD 2>/dev/null)
-		head_ts=$(git -C "$wt" log -1 --format='%ct' HEAD 2>/dev/null || echo 0)
-		age=$([ "$head_ts" -gt 0 ] 2>/dev/null && echo "$(( (now - head_ts) / 86400 ))d" || echo "?")
-
-		git merge-base --is-ancestor "$head" "$base" 2>/dev/null && merged=YES || merged=no
-
-		porcelain=$(git -C "$wt" status --porcelain 2>/dev/null)
-		if [ -z "$porcelain" ]; then dirty=clean
-		elif printf '%s\n' "$porcelain" | grep -qv '^??'; then
-			dirty="wip:$(printf '%s\n' "$porcelain" | grep -cv '^??')"
-		else dirty="scratch:$(printf '%s\n' "$porcelain" | grep -c '^??')"; fi
-
-		ignored=$({
-			git -C "$wt" status --porcelain --ignored 2>/dev/null \
-				| awk -v re="$rebuildable" '/^!! /{p=substr($0, 4); sub(/\/$/, "", p); n=p; sub(/.*\//, "", n); if (n !~ re) print p}'
-			git -C "$wt" ls-files --others --ignored --exclude-standard 2>/dev/null \
-				| awk -F/ -v re="$rebuildable" '$NF ~ /^(\.env.*|.*\.(pem|key))$/ {f=0; for (i=1; i<NF; i++) {if ($i=="node_modules") {f=0; break} if ($i ~ re) f=1} if (f) print}'
-		} | paste -sd, -)
-		[ -z "$ignored" ] && ignored="-"
-
-		branch=$(git -C "$wt" symbolic-ref --quiet --short HEAD 2>/dev/null || echo "")
-		if [ -z "$branch" ]; then remote=detached
-		elif git -C "$wt" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
-			[ "$(git -C "$wt" rev-parse "origin/$branch" 2>/dev/null)" = "$head" ] \
-				&& remote=pushed \
-				|| remote="ahead$(git -C "$wt" rev-list --count "origin/$branch..HEAD" 2>/dev/null)"
-		else remote=no-remote; fi
-
-		pr=$([ -n "$branch" ] && pr_for "$branch")
-		[ -z "$pr" ] && pr="-"
-
-		# A path counts only when "/" or a quote follows it, so wt-1 never matches wt-12.
-		last="-"; last_ts=0
-		f=$(printf '%s' "$transcripts" | while IFS= read -r d; do
-				[ -d "$d" ] && grep -rlF -e "${wt}/" -e "${wt}\"" "$d" 2>/dev/null
-			done | while IFS= read -r t; do echo "$(mtime "$t") $t"; done | sort -rn | head -1)
-		if [ -n "$f" ]; then last_ts=$(echo "$f" | awk '{print $1}')
-			last=$(date -r "$last_ts" '+%Y-%m-%d' 2>/dev/null || date -d "@$last_ts" '+%Y-%m-%d'); fi
-		recent=$([ "$last_ts" -gt 0 ] 2>/dev/null && [ $(( (now - last_ts) / 86400 )) -le 4 ] && echo yes || echo no)
-
-		case "$dirty" in wip:*) bucket=hold-wip ;; *)
-			case "$pr" in */open) bucket=hold-open-pr ;; *)
-				if [ "$recent" = yes ]; then bucket=verify-recent-chat
-				elif [ "$ignored" != "-" ]; then bucket=hold-ignored
-				elif [ "$merged" = YES ] || [ "$pr" != "-" ]; then bucket=safe
-				else bucket=review; fi ;;
-			esac ;;
-		esac
-
-		printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
-			"$size" "$age" "$merged" "$dirty" "$ignored" "$remote" "$pr" "$last" "$bucket" "$wt"
-	done < "$tmp/worktrees" | sort -t$'\t' -k1,1 -rh
-}
 
 tip_in_merged_pr() {
 	local branch=$1 tip=$2
