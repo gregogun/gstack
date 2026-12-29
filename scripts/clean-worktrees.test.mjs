@@ -125,10 +125,19 @@ test("work that exists only in the folder keeps it", () => {
     [(s) => write(s.tree, ".env"), /ignored files.*\.env/],
     [(s) => write(s.tree, "renders/a.png"), /ignored files.*renders/],
     [(s) => write(s.tree, "dist/.env.local"), /ignored files.*dist\/\.env\.local/],
+    [(s) => (write(s.tree, "build/.env"), write(s.tree, "build/a.o")), /ignored files.*build\/\.env/, "*.o\n"],
+    [(s) => write(s.tree, "bin/notes.local"), /ignored files.*bin\/notes\.local/, "*.local\n", "bin/run.sh"],
     [(s) => (git(s.tree, "update-index", "--skip-worktree", "one.txt"), write(s.tree, "one.txt")), /hidden from git status: one\.txt/],
   ];
-  for (const [dirty, reason] of cases) {
+  for (const [dirty, reason, exclude = "", tracked] of cases) {
     const s = setup();
+    fs.appendFileSync(path.join(s.repo, ".git", "info", "exclude"), exclude);
+    if (tracked) {
+      write(s.tree, tracked);
+      git(s.tree, "add", ".");
+      git(s.tree, "commit", "-qm", "tracked");
+      s.head = git(s.tree, "rev-parse", "HEAD");
+    }
     dirty(s);
     assertKept(s, run(s, "MERGED"), "keep", reason);
   }

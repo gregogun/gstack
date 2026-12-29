@@ -24,7 +24,7 @@ Exit code: 0 done, 1 a check or removal failed, 2 bad arguments.
 To keep a worktree for good: git worktree lock --reason "why" <path>`;
 
 const HOUR = 60 * 60 * 1000;
-const REBUILDABLE = /(^|\/)(node_modules|dist|build|obj|bin|coverage|__pycache__|\.next|\.astro|\.turbo|\.cache|\.ruff_cache|\.pytest_cache)(\/|$)|\.tsbuildinfo$/;
+const REBUILDABLE = /(^|.*\/)(node_modules|dist|build|obj|bin|coverage|__pycache__|\.next|\.astro|\.turbo|\.cache|\.ruff_cache|\.pytest_cache)(\/|$)|\.tsbuildinfo$/;
 const SECRET = /^\.env|\.(pem|key)$/;
 
 export function decide(facts, { idleHours }) {
@@ -118,8 +118,19 @@ function localFacts(dir) {
     if (/^[a-zS]/.test(line) && fs.existsSync(path.join(dir, file))) hidden.push(file);
   }
 
-  const precious = ignored.filter((file) => !REBUILDABLE.test(file));
-  for (const top of ignored.filter((file) => REBUILDABLE.test(file) && !/(^|\/)node_modules(\/|$)/.test(file))) {
+  /* A folder that also holds tracked files, such as a bin/ of scripts, is not build output. */
+  const trackedFolders = new Set();
+  for (const file of tracked) {
+    for (let at = file.lastIndexOf("/"); at > 0; at = file.lastIndexOf("/", at - 1)) trackedFolders.add(file.slice(0, at));
+  }
+  const rebuildable = (file) => {
+    const match = file.match(REBUILDABLE);
+    if (!match) return false;
+    if (!match[2]) return true;
+    return !SECRET.test(path.posix.basename(file)) && !trackedFolders.has(match[1] + match[2]);
+  };
+  const precious = ignored.filter((file) => !rebuildable(file));
+  for (const top of ignored.filter((file) => rebuildable(file) && !/(^|\/)node_modules(\/|$)/.test(file))) {
     const full = path.join(dir, top);
     if (!fs.lstatSync(full).isDirectory()) continue;
     walk(full, (file, entry) => {
